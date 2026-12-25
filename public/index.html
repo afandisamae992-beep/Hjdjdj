@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="UTF-8">
+<title>🔓 Web Dumper - Bypass Anti-Bot</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: 'Segoe UI', system-ui, sans-serif;
+    background: linear-gradient(135deg, #0f0c29, #302b63, #24243e);
+    color: #fff; min-height: 100vh; padding: 40px 20px;
+  }
+  .container { max-width: 900px; margin: 0 auto; }
+  h1 { font-size: 2.5rem; margin-bottom: 10px; text-align: center;
+       background: linear-gradient(90deg, #00d2ff, #3a7bd5);
+       -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
+  .subtitle { text-align: center; color: #aaa; margin-bottom: 30px; }
+  .card {
+    background: rgba(255,255,255,0.05);
+    border: 1px solid rgba(255,255,255,0.1);
+    border-radius: 16px; padding: 30px;
+    backdrop-filter: blur(10px);
+  }
+  input[type="text"] {
+    width: 100%; padding: 15px 20px;
+    background: rgba(0,0,0,0.3); border: 1px solid rgba(255,255,255,0.2);
+    border-radius: 10px; color: #fff; font-size: 1rem;
+    outline: none; transition: all 0.3s;
+  }
+  input[type="text"]:focus { border-color: #00d2ff; box-shadow: 0 0 20px rgba(0,210,255,0.3); }
+  button {
+    margin-top: 20px; width: 100%; padding: 15px;
+    background: linear-gradient(90deg, #00d2ff, #3a7bd5);
+    border: none; border-radius: 10px; color: #fff;
+    font-size: 1.1rem; font-weight: 600; cursor: pointer;
+    transition: all 0.3s;
+  }
+  button:hover:not(:disabled) { transform: translateY(-2px); box-shadow: 0 10px 30px rgba(0,210,255,0.4); }
+  button:disabled { opacity: 0.6; cursor: not-allowed; }
+  .log {
+    margin-top: 20px; background: rgba(0,0,0,0.4);
+    border-radius: 10px; padding: 20px; max-height: 400px;
+    overflow-y: auto; font-family: monospace; font-size: 0.85rem;
+    display: none;
+  }
+  .log.show { display: block; }
+  .log-line { padding: 4px 0; color: #0f0; }
+  .log-line.error { color: #f55; }
+  .log-line.info { color: #0af; }
+  .result { margin-top: 20px; display: none; }
+  .result.show { display: block; }
+  .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 15px; margin-bottom: 20px; }
+  .stat {
+    background: rgba(255,255,255,0.05); padding: 15px; border-radius: 10px;
+    text-align: center;
+  }
+  .stat-value { font-size: 1.8rem; font-weight: bold; color: #00d2ff; }
+  .stat-label { font-size: 0.8rem; color: #aaa; margin-top: 5px; }
+  .download-btn {
+    display: block; text-align: center; padding: 15px;
+    background: linear-gradient(90deg, #10b981, #059669);
+    color: #fff; text-decoration: none; border-radius: 10px;
+    font-weight: 600; margin-top: 10px;
+  }
+  .download-btn:hover { opacity: 0.9; }
+  .options { margin-top: 15px; display: flex; gap: 20px; flex-wrap: wrap; }
+  .options label { display: flex; align-items: center; gap: 8px; color: #ccc; cursor: pointer; }
+  .file-list { margin-top: 15px; max-height: 200px; overflow-y: auto;
+               background: rgba(0,0,0,0.3); border-radius: 8px; padding: 10px; }
+  .file-item { padding: 4px 0; font-family: monospace; font-size: 0.8rem; color: #ccc; }
+  .badge { display: inline-block; padding: 2px 8px; border-radius: 4px;
+           font-size: 0.7rem; background: #f59e0b; color: #000; margin-left: 8px; }
+</style>
+</head>
+<body>
+<div class="container">
+  <h1>🔓 Web Dumper</h1>
+  <p class="subtitle">ดึง HTML + ไฟล์ทั้งหมด • Bypass Anti-Bot อัตโนมัติ</p>
+
+  <div class="card">
+    <input type="text" id="urlInput" placeholder="https://example.com" />
+    
+    <div class="options">
+      <label><input type="checkbox" id="headful" /> แสดง Browser (headful)</label>
+      <label><input type="checkbox" id="includeAll" checked /> ดึงไฟล์ทั้งหมด</label>
+    </div>
+
+    <button id="dumpBtn">🚀 เริ่มดึงข้อมูล</button>
+
+    <div class="log" id="log"></div>
+
+    <div class="result" id="result">
+      <div class="stats">
+        <div class="stat"><div class="stat-value" id="statFiles">0</div><div class="stat-label">ไฟล์ที่ดึง</div></div>
+        <div class="stat"><div class="stat-value" id="statFailed">0</div><div class="stat-label">ล้มเหลว</div></div>
+        <div class="stat"><div class="stat-value" id="statSize">0</div><div class="stat-label">ขนาด HTML (KB)</div></div>
+      </div>
+      <a class="download-btn" id="downloadBtn" href="#">📦 ดาวน์โหลด ZIP</a>
+      <div class="file-list" id="fileList"></div>
+    </div>
+  </div>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+
+$('dumpBtn').addEventListener('click', async () => {
+  const url = $('urlInput').value.trim();
+  if (!url) return alert('กรุณาใส่ URL');
+
+  const btn = $('dumpBtn');
+  btn.disabled = true;
+  btn.textContent = '⏳ กำลังดึงข้อมูล...';
+  $('log').classList.add('show');
+  $('log').innerHTML = '';
+  $('result').classList.remove('show');
+
+  const addLog = (msg, type = '') => {
+    const div = document.createElement('div');
+    div.className = 'log-line ' + type;
+    div.textContent = `[${new Date().toLocaleTimeString()}] ${msg}`;
+    $('log').appendChild(div);
+    $('log').scrollTop = $('log').scrollHeight;
+  };
+
+  addLog('เริ่ม: ' + url, 'info');
+
+  try {
+    const res = await fetch('/api/dump', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        url,
+        options: {
+          headless: !$('headful').checked,
+          includeAll: $('includeAll').checked,
+        },
+      }),
+    });
+
+    const data = await res.json();
+    
+    if (!res.ok) throw new Error(data.error || 'เกิดข้อผิดพลาด');
+
+    // แสดง log
+    (data.log || []).forEach(l => addLog(l));
+    addLog('✅ เสร็จสิ้น!', 'info');
+
+    // แสดง stats
+    $('statFiles').textContent = data.totalFiles;
+    $('statFailed').textContent = data.failed;
+    $('statSize').textContent = Math.round(data.mainHtmlSize / 1024);
+    $('downloadBtn').href = data.downloadUrl;
+    $('downloadBtn').textContent = `📦 ดาวน์โหลด ZIP (${data.totalFiles} ไฟล์)`;
+
+    // รายการไฟล์
+    try {
+      const filesRes = await fetch(`/api/files/${data.jobId}`);
+      const filesData = await filesRes.json();
+      $('fileList').innerHTML = filesData.files
+        .map(f => `<div class="file-item">📄 ${f.path} <span style="color:#666">(${(f.size/1024).toFixed(1)} KB)</span></div>`)
+        .join('');
+    } catch {}
+
+    $('result').classList.add('show');
+  } catch (err) {
+    addLog('❌ ' + err.message, 'error');
+  } finally {
+    btn.disabled = false;
+    btn.textContent = '🚀 เริ่มดึงข้อมูล';
+  }
+});
+</script>
+</body>
+</html>
